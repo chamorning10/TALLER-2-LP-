@@ -1,10 +1,13 @@
 package dslreglas
 
+import java.util.Locale
+import scala.compiletime.error
+
 object CuponValido:
   private val cuponesPermitidos = Set("VIP10", "ESTUDIANTE20", "VERANO15")
 
   def unapply(cuponOpt: Option[String]): Option[String] =
-    cuponOpt.map(_.trim.toUpperCase).filter(cuponesPermitidos.contains)
+    cuponOpt.map(_.trim.toUpperCase(Locale.ROOT)).filter(cuponesPermitidos.contains)
 
 final case class Politica(
     nombre: String,
@@ -30,11 +33,15 @@ final class PoliticaBuilder(nombre: String):
   def agregar(regla: Pedido => ResultadoRegla): Unit =
     acumulador = acumulador :+ regla
 
+  def agregarRegla[R](regla: R)(using evaluador: Evaluador[R]): Unit =
+    agregar(pedido => evaluador.evaluar(regla, pedido))
+
   def exigir(descripcion: String)(predicado: Pedido => Boolean)(errorMsg: String): Unit =
-    agregar { pedido =>
-      if predicado(pedido) then ResultadoRegla(descripcion, aprobada = true, s"$descripcion: OK")
-      else ResultadoRegla(descripcion, aprobada = false, s"$descripcion: $errorMsg")
-    }
+    agregarRegla((descripcion, predicado, errorMsg))
+
+  inline def exigirEdadMinima(inline edad: Int): Unit =
+    inline if edad < 0 then error("La edad minima no puede ser negativa")
+    else exigir("Edad minima")(_.esMayorDe(edad))(s"El cliente debe tener $edad anos o mas")
 
   def construir(): Politica = Politica(nombre, acumulador)
 
